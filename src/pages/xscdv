@@ -1,0 +1,284 @@
+import React, { useEffect, useState } from "react";
+import { supabase } from "../supabaseClient";
+import { useNavigate } from "react-router-dom";
+
+export default function HealthProfile() {
+  const [profile, setProfile] = useState(null);
+  const [formData, setFormData] = useState({
+    full_name: "",
+    birthday: "",
+    height_cm: "",
+    weight_kg: "",
+    gender: "",
+    activity_level: "",
+    goal: "",
+    eating_style: "",
+    meals_per_day: 3,
+    allergens: [],
+    health_conditions: [],
+  });
+  const navigate = useNavigate();
+  const [loadingUI, setLoadingUI] = useState(false);
+
+  useEffect(() => {
+    const fetchProfile = async () => {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) return;
+
+      const { data } = await supabase
+        .from("health_profiles")
+        .select("*")
+        .eq("user_id", user.id)
+        .single();
+
+      if (data) {
+        setProfile(data);
+        navigate("/personaldashboard", { state: { profile: data } });
+      }
+    };
+
+    fetchProfile();
+  }, [navigate]);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoadingUI(true);
+
+    const {
+      full_name,
+      gender,
+      birthday,
+      height_cm,
+      weight_kg,
+      activity_level,
+      goal,
+      eating_style,
+      meals_per_day,
+      allergens,
+      health_conditions,
+    } = formData;
+
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return;
+
+    const birthdayDate = new Date(birthday);
+    const age = new Date().getFullYear() - birthdayDate.getFullYear();
+    const height = parseFloat(height_cm);
+    const weight = parseFloat(weight_kg);
+    const bmi = weight / (height / 100) ** 2;
+
+    // BMR calculation (Mifflin-St Jeor)
+    let bmr;
+    if (gender.toLowerCase() === "male") {
+      bmr = 10 * weight + 6.25 * height - 5 * age + 5;
+    } else {
+      bmr = 10 * weight + 6.25 * height - 5 * age - 161;
+    }
+
+    // Activity multiplier
+    let multiplier = 1.2;
+    switch (activity_level) {
+      case "Lightly active":
+        multiplier = 1.375;
+        break;
+      case "Moderately active":
+        multiplier = 1.55;
+        break;
+      case "Very active":
+        multiplier = 1.725;
+        break;
+    }
+
+    const calorieNeeds = Math.round(bmr * multiplier);
+
+    // Calculate fat grams (30% calories from fat)
+    const fats_needed = Math.round((calorieNeeds * 0.3) / 9);
+
+    // Insert profile with fat only (not other macros)
+    const { error } = await supabase.from("health_profiles").insert([
+      {
+        user_id: user.id,
+        full_name,
+        birthday,
+        gender,
+        height_cm: height,
+        weight_kg: weight,
+        activity_level,
+        goal,
+        eating_style,
+        meals_per_day,
+        allergens,
+        health_conditions,
+        age,
+        bmi: Math.round(bmi * 100) / 100,
+        calorie_needs: calorieNeeds,
+        fats_needed, // Save fat grams here
+      },
+    ]);
+
+    if (!error) {
+      setTimeout(() => {
+        navigate("/personaldashboard");
+      }, 2000);
+    } else {
+      console.error("Error creating profile:", error.message);
+      setLoadingUI(false);
+    }
+  };
+
+  const handleChange = (e) => {
+    const { name, value, type } = e.target;
+    if (type === "select-multiple") {
+      const selected = Array.from(e.target.selectedOptions).map(
+        (opt) => opt.value
+      );
+      setFormData((prev) => ({ ...prev, [name]: selected }));
+    } else {
+      setFormData((prev) => ({ ...prev, [name]: value }));
+    }
+  };
+
+  if (loadingUI) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-violet-50">
+        <div className="text-center">
+          <div className="loader mb-4 mx-auto w-12 h-12 border-4 border-violet-300 border-t-violet-700 rounded-full animate-spin"></div>
+          <p className="text-xl font-medium text-violet-700">
+            We’re about to create your profile...
+          </p>
+          <p className="text-sm text-gray-500">Please wait a moment.</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-blue-100 via-white to-blue-200 flex items-center justify-center px-4 py-4">
+      <div className="bg-white w-[375px] min-h-[667px] rounded-2xl shadow-2xl pt-5 px-4 pb-6 relative flex flex-col">
+        <h1 className="text-2xl font-bold mb-4">Create Health Profile</h1>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <input
+            name="full_name"
+            placeholder="Full Name"
+            onChange={handleChange}
+            required
+            className="w-full border p-2"
+          />
+          <input
+            type="date"
+            name="birthday"
+            onChange={handleChange}
+            required
+            className="w-full border p-2"
+          />
+          <input
+            type="number"
+            name="height_cm"
+            placeholder="Height (cm)"
+            onChange={handleChange}
+            required
+            className="w-full border p-2"
+          />
+          <input
+            type="number"
+            name="weight_kg"
+            placeholder="Weight (kg)"
+            onChange={handleChange}
+            required
+            className="w-full border p-2"
+          />
+          <select
+            name="gender"
+            onChange={handleChange}
+            required
+            className="w-full border p-2"
+          >
+            <option value="">Gender</option>
+            <option value="Male">Male</option>
+            <option value="Female">Female</option>
+          </select>
+          <select
+            name="activity_level"
+            onChange={handleChange}
+            required
+            className="w-full border p-2"
+          >
+            <option value="">Activity Level</option>
+            <option value="Sedentary">Sedentary</option>
+            <option value="Lightly active">Lightly active</option>
+            <option value="Moderately active">Moderately active</option>
+            <option value="Very active">Very active</option>
+          </select>
+          <select
+            name="goal"
+            onChange={handleChange}
+            required
+            className="w-full border p-2"
+          >
+            <option value="">Goal</option>
+            <option value="Weight loss">Weight loss</option>
+            <option value="Balanced">Balanced</option>
+            <option value="Energy">Energy Boost</option>
+          </select>
+          <select
+            name="eating_style"
+            onChange={handleChange}
+            required
+            className="w-full border p-2"
+          >
+            <option value="">Eating Style</option>
+            <option value="Balanced">Balanced</option>
+            <option value="Keto">Keto</option>
+            <option value="High Protein">High Protein</option>
+          </select>
+          <input
+            type="number"
+            name="meals_per_day"
+            min="1"
+            max="6"
+            placeholder="Meals per day"
+            onChange={handleChange}
+            className="w-full border p-2"
+          />
+
+          {/* Allergens (Multiple Select) */}
+          <select
+            name="allergens"
+            multiple
+            onChange={handleChange}
+            className="w-full border p-2"
+          >
+            <option value="Meat">Meat</option>
+            <option value="Seafood">Seafood</option>
+            <option value="Dairy">Dairy</option>
+            <option value="Gluten">Gluten</option>
+          </select>
+
+          {/* Health Conditions (Multiple Select) */}
+          <select
+            name="health_conditions"
+            multiple
+            onChange={handleChange}
+            className="w-full border p-2"
+          >
+            <option value="Diabetes">Diabetes</option>
+            <option value="High blood pressure">High blood pressure</option>
+            <option value="Heart disease">Heart disease</option>
+            <option value="None">None</option>
+          </select>
+
+          <button
+            type="submit"
+            className="bg-violet-600 text-white px-4 py-2 rounded"
+          >
+            Submit
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
