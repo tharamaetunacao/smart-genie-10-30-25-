@@ -50,7 +50,7 @@ export default function Mealplan({ userId }) {
       if (!profileData) {
         setAlertMessage("Please complete your health profile first");
         setShowAlertModal(true);
-        navigate("/healthprofile");
+        navigate("/health-profile");
         return;
       }
       setProfile(profileData);

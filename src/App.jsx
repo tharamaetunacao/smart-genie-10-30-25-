@@ -25,6 +25,8 @@ import Terms from "./pages/Terms.jsx";
 import Disclaimer from "./pages/Disclaimer.jsx";
 import AccountManagement from "./pages/Account.jsx";
 import NotFound from "./pages/NotFound.jsx";
+import Mealplan from "./pages/Mealplan.jsx";
+import Workout from "./pages/Workout.jsx";
 
 function App() {
   return (
@@ -53,6 +55,22 @@ function App() {
           element={
             <ProtectedRoute>
               <PersonalDash />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/mealplan"
+          element={
+            <ProtectedRoute>
+              <Mealplan />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/workout"
+          element={
+            <ProtectedRoute>
+              <Workout />
             </ProtectedRoute>
           }
         />
